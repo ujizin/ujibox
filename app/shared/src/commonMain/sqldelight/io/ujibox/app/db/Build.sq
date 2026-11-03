@@ -41,5 +41,8 @@ ORDER BY MIN(app_order);
 forApp:
 SELECT * FROM build WHERE app_id = ? ORDER BY branch_order, build_order;
 
+ids:
+SELECT id FROM build;
+
 byId:
 SELECT * FROM build WHERE id = ?;

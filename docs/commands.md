@@ -153,7 +153,8 @@ Android recording uses scrcpy. iOS recording uses `simctl io recordVideo`.
 
 Saves a PNG of each device screen. The path rules are the same as for
 `uji record`, with `.png`. `uji screenshot desktop` and `uji screenshot web`
-capture the window of the app that `uji launch` started.
+capture the app that `uji launch` started. A web screenshot comes from Chrome
+and needs no Screen Recording permission.
 
 ### `uji launch [selector...]` and `uji uninstall [selector...]`
 
@@ -208,7 +209,7 @@ uji also syncs after each change to the store, unless you turn off
 | `uji config show` | Print the project config with the variables filled in, and the files it comes from |
 | `uji config path [global\|repo]` | Print the path of the file |
 | `uji config alias <name> <device>` | Give a device a short name |
-| `uji config auto-sync [on\|off]` | Show, or turn on or off, [auto-sync](sync.md#auto-sync) |
+| `uji config auto-sync [on\|off\|<days>d\|all]` | Show or set [auto-sync](sync.md#auto-sync). `2d` syncs only the builds of the last 2 days |
 
 ### `uji add skills`
 
@@ -226,7 +227,7 @@ uji add skills --global --claude
 
 Checks the tools, the config files and the store. It also checks for Google
 Chrome, and for the Screen Recording permission of the terminal, which
-desktop and web captures need.
+desktop captures and web recordings need.
 
 ### `uji help [command]` and `uji completion <shell>`
 

@@ -52,6 +52,24 @@ This writes `auto_sync = false` in the global config. Run
 `uji config auto-sync on` to turn it on again, and `uji config auto-sync`
 to see the current state.
 
+### Sync only recent builds
+
+To keep only the builds of the last days on the devices:
+
+```sh
+uji config auto-sync 2d     # the builds of the last 2 days
+uji config auto-sync all    # every build again
+```
+
+This writes `sync_days = 2` in the global config, and turns auto-sync on.
+The limit applies to auto-sync and to `uji sync`:
+
+- A sync copies only the builds of the last 2 days, and the pinned builds.
+- A sync removes older builds from the device. They stay in the store on
+  the Mac.
+- A build leaves the device at the first sync after it gets too old, not at
+  the exact time.
+
 While the ujibox app is open, it checks `index.json` every 2 seconds. A new
 sync then shows in the app without a refresh.
 
@@ -66,6 +84,9 @@ sync then shows in the app without a refresh.
 After a sync, the device has the same builds as the store. If a build left
 the store, sync removes it from the device. A second sync copies only the
 builds that are new.
+
+Sync does not copy a build that you deleted in the ujibox app. The build
+stays in the store on the Mac. See [Delete builds](app.md#delete-builds).
 
 !!! warning "iOS cannot install builds from the app"
     Do not expect the ujibox app to install a build on iOS. iOS does not let
@@ -86,6 +107,7 @@ uji writes into the storage of the ujibox app:
 
 ```text
 ujibox/index.json
+ujibox/deleted.json                      (written by the app)
 ujibox/builds/<build-id>/manifest.json
 ujibox/builds/<build-id>/<name>.apk      (or <name>.app; none on a physical iOS device)
 ```
@@ -93,6 +115,10 @@ ujibox/builds/<build-id>/<name>.apk      (or <name>.app; none on a physical iOS 
 `devicectl` cannot delete a file on a physical device. When a build leaves
 the store, its folder on the device stays, empty. The app reads only the
 builds in `index.json`.
+
+The app writes `deleted.json` when you delete builds in it:
+`{"builds": ["<build-id>", ...]}`. uji reads it at each sync and leaves those
+builds out. uji does not write the file.
 
 Install the ujibox app before the sync; see [The ujibox app](app.md).
 Set its package and bundle id with `sync_package` and `sync_bundle_id` in the

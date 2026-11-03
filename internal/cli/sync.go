@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -23,7 +24,11 @@ func cmdSync(get func() *app) *cobra.Command {
 		Long: `Copy the stored builds into the ujibox app on each device: APKs to Android
 devices, simulator builds to iOS simulators, and the list of device builds
 to physical iPhones. The device then holds exactly the builds in the store;
-builds that left the store are removed from it.
+builds that left the store are removed from it. A build that you deleted in
+the ujibox app is not copied again.
+
+With sync_days in the global config (` + "`uji config auto-sync 2d`" + `), the device
+gets only the builds of the last days, and the pinned builds.
 
 On Android, the ujibox app installs a build itself. iOS does not let an app
 install other apps, so on iOS the ujibox app lists the builds and copies the
@@ -55,7 +60,11 @@ command that installs one; run that command in a Mac terminal.`,
 				if err != nil {
 					return "", err
 				}
-				return fmt.Sprintf("%s (%d copied, %d removed)", ui.Plural(r.Pushed+r.Kept, "build"), r.Pushed, r.Removed), nil
+				msg := fmt.Sprintf("%s (%d copied, %d removed)", ui.Plural(r.Pushed+r.Kept, "build"), r.Pushed, r.Removed)
+				if r.Skipped > 0 {
+					msg += fmt.Sprintf(", %d deleted in the app", r.Skipped)
+				}
+				return msg, nil
 			})
 		},
 	}
@@ -70,7 +79,7 @@ func (a *app) syncBuilds(targets []string, appID string) (map[string][]*store.Ma
 	builds := map[string][]*store.Manifest{}
 	var locks []interface{ Unlock() }
 	for _, t := range targets {
-		builds[t] = a.store.List(store.Filter{AppID: appID, Platform: device.TargetPlatform(t), Target: t})
+		builds[t] = recentBuilds(a.store.List(store.Filter{AppID: appID, Platform: device.TargetPlatform(t), Target: t}), a.global.SyncDays, time.Now())
 		for _, m := range builds[t] {
 			if l := a.store.Use(m); l != nil {
 				locks = append(locks, l)
@@ -82,6 +91,22 @@ func (a *app) syncBuilds(targets []string, appID string) (map[string][]*store.Ma
 			l.Unlock()
 		}
 	}
+}
+
+// recentBuilds keeps the builds of the last days days, and the pinned ones.
+// 0 days keeps every build.
+func recentBuilds(builds []*store.Manifest, days int, now time.Time) []*store.Manifest {
+	if days <= 0 {
+		return builds
+	}
+	since := now.Add(-time.Duration(days) * 24 * time.Hour)
+	var out []*store.Manifest
+	for _, m := range builds {
+		if m.Pinned || m.CreatedAt.After(since) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
 // autoSync syncs the ujibox app on each running device of the platforms,

@@ -229,9 +229,10 @@ func cmdScreenshot(get func() *app) *cobra.Command {
 with --device. With a directory path (or no path), uji writes the file into a
 folder named after the branch: <dir>/<branch>/<timestamp>.png.
 
-"desktop" and "web" capture the window of the app that ` + "`uji launch`" + ` started on
-this Mac. The terminal needs the Screen Recording permission (` + "`uji doctor`" + `
-checks it).`,
+"desktop" and "web" capture the app that ` + "`uji launch`" + ` started on this Mac.
+"desktop" captures the window, and the terminal needs the Screen Recording
+permission (` + "`uji doctor`" + ` checks it). "web" asks Chrome for an image of the
+page, so it needs no permission, and the window can be behind other windows.`,
 		Example: `  uji screenshot
   uji screenshot ~/Desktop
   uji screenshot desktop

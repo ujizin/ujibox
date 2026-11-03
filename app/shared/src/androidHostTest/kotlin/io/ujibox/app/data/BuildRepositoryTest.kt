@@ -13,6 +13,8 @@ class BuildRepositoryTest {
     private class FakeFolder(var index: String?) : SyncFolder {
         var modified = 1L
         var reads = 0
+        val files = mutableMapOf<String, String>()
+        val deletedPaths = mutableListOf<String>()
 
         override val path = "/sync/ujibox"
 
@@ -22,6 +24,16 @@ class BuildRepositoryTest {
         }
 
         override fun indexModified() = index?.let { modified }
+
+        override fun readText(name: String) = if (name == "index.json") index else files[name]
+
+        override fun writeText(name: String, text: String) {
+            if (name == "index.json") index = text else files[name] = text
+        }
+
+        override fun delete(relative: String) {
+            deletedPaths += relative
+        }
     }
 
     private val folder = FakeFolder(null)
@@ -160,5 +172,37 @@ class BuildRepositoryTest {
         folder.modified = 2L
         repository.refreshIfChanged()
         assertEquals(2, folder.reads)
+    }
+
+    @Test
+    fun deleteRemovesTheBuildsAndRemembersThem() = runTest {
+        folder.index = index
+        folder.files["deleted.json"] = """{"builds":["OLD"]}"""
+        repository.refresh()
+
+        repository.delete(setOf("B2", "B1"))
+
+        assertEquals(SyncState.Ready, repository.state.value)
+        val shop = repository.app("shop").first()!!
+        assertEquals(listOf("@wt"), shop.branches.map { it.name }, "an empty branch goes")
+        assertEquals(listOf("builds/B2", "builds/B1"), folder.deletedPaths)
+        assertEquals("""{"builds":["OLD","B2","B1"]}""", folder.files["deleted.json"])
+        assertEquals(true, folder.index!!.contains("some_future_field"), "unknown keys stay")
+
+        repository.delete(setOf("B0", "../x"))
+        assertEquals(listOf("notes"), repository.apps().first().map { it.id }, "an empty app goes")
+        assertEquals(listOf("builds/B2", "builds/B1", "builds/B0"), folder.deletedPaths, "a path out of the folder is not deleted")
+    }
+
+    @Test
+    fun deleteAllRemovesEveryBuild() = runTest {
+        folder.index = index
+        repository.refresh()
+
+        assertEquals(4, repository.deleteAll())
+
+        assertEquals(emptyList(), repository.apps().first())
+        assertEquals(listOf("B0", "B1", "B2", "N1"), folder.deletedPaths.map { it.removePrefix("builds/") }.sorted())
+        assertEquals(0, repository.deleteAll(), "nothing left to delete")
     }
 }

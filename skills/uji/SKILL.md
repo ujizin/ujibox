@@ -75,9 +75,11 @@ kill -INT %1; wait
 
 - Screenshot and record find only the window of an app that `uji launch`
   started.
-- They need the Screen Recording permission of the terminal. If uji reports
-  that the terminal cannot capture the screen, tell the user to turn it on.
-  Do not try to change the permission yourself.
+- `uji screenshot web` gets the image from Chrome and needs no permission.
+- Desktop captures and `uji record web` need the Screen Recording permission
+  of the terminal. If uji reports that the terminal cannot capture the
+  screen, tell the user to turn it on. Do not try to change the permission
+  yourself.
 - `install`, `deeplink`, `sync` and the other device commands reject
   `desktop` and `web`.
 

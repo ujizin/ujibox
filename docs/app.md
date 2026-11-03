@@ -47,3 +47,29 @@ The app marks the build that it installed last for each package as
 On the screen of a build, the commit is a link to its web page, if the
 checkout has a known remote. The copy button next to it copies that link,
 or the commit sha if there is no link.
+
+## Delete builds
+
+1. Long press a build to select it. Long press the header of a branch to
+   select all its builds.
+2. Tap more builds or branch headers to add them to the selection, or to
+   remove them from it.
+3. Tap the delete button in the top bar, then confirm.
+
+Back, or the close button, clears the selection. The search keeps only the
+builds that it shows in the selection.
+
+To delete every build on the device, tap the delete button in the top bar
+of the apps screen, then confirm.
+
+The app deletes the build files from the device, and writes the build ids
+to `deleted.json`. `uji sync` does not copy those builds again. The builds
+stay in the store on the Mac: remove them with `uji rm`.
+
+To get the deleted builds back on an Android device, delete `deleted.json`,
+then run `uji sync`:
+
+```sh
+adb shell rm /sdcard/Android/data/<sync_package>/files/ujibox/deleted.json
+uji sync android
+```

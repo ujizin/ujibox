@@ -7,6 +7,15 @@
     <string name="search">Search</string>
     <string name="action_clear_search">Clear search</string>
     <string name="search_no_results">No results for "%1$s"</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_delete_all">Delete all</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="delete_title">Delete %1$s?</string>
+    <string name="delete_body">uji sync will not copy it to this device again.</string>
+    <string name="delete_done">Deleted %1$s</string>
+    <string name="delete_failed">Cannot delete %1$s: %2$s</string>
+    <string name="selected_count">%1$d selected</string>
+    <string name="action_clear_selection">Clear selection</string>
 
     <string name="empty_title">No builds on this device</string>
     <string name="empty_body">Connect this device to your computer and run uji sync.</string>

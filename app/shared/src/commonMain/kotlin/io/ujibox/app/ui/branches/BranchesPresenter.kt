@@ -20,6 +20,8 @@ import io.ujibox.app.install.Installer
 import io.ujibox.app.install.rememberInstallRunner
 import io.ujibox.app.presenter.Presenter
 import io.ujibox.app.presenter.collectLoaded
+import io.ujibox.app.ui.DeleteMessage
+import io.ujibox.app.ui.deleteReported
 import kotlinx.coroutines.launch
 
 data class BranchesModel(
@@ -33,6 +35,9 @@ data class BranchesModel(
     val state: SyncState,
     val installing: String?,
     val message: InstallMessage?,
+    val deleteMessage: DeleteMessage?,
+    /** The ids of the selected builds. Only builds that the list shows can be selected. */
+    val selected: Set<String>,
     val eventSink: (BranchesEvent) -> Unit,
 )
 
@@ -46,7 +51,19 @@ sealed interface BranchesEvent {
     data object DismissMessage : BranchesEvent
 
     data class Search(val query: String) : BranchesEvent
+
+    data class ToggleBuild(val id: String) : BranchesEvent
+
+    /** Selects the builds of a branch that the list shows, or clears them if all are selected. */
+    data class ToggleBranch(val name: String) : BranchesEvent
+
+    data object ClearSelection : BranchesEvent
+
+    data object DeleteSelected : BranchesEvent
+
+    data object DismissDeleteMessage : BranchesEvent
 }
+
 
 /** The builds of one app, grouped by branch. */
 @AssistedInject
@@ -61,16 +78,23 @@ class BranchesPresenter(
         val state by repository.state.collectAsState()
         val runner = rememberInstallRunner(installer, repository)
         var query by remember { mutableStateOf("") }
+        var deleteMessage by remember { mutableStateOf<DeleteMessage?>(null) }
+        var selection by remember { mutableStateOf(emptySet<String>()) }
         val scope = rememberCoroutineScope()
         val detail = app?.value
+        val shown = detail?.matching(query)
+        // A build that a refresh removed, or that the search hides, is not selected.
+        val selected = selection.intersect(shown?.branches.orEmpty().flatMap { b -> b.builds.map { it.id } }.toSet())
         return BranchesModel(
-            app = detail?.matching(query),
+            app = shown,
             hasBuilds = detail?.branches?.any { it.builds.isNotEmpty() } == true,
             query = query,
             loaded = app != null,
             state = state,
             installing = runner.installing,
             message = runner.message,
+            deleteMessage = deleteMessage,
+            selected = selected,
         ) { event ->
             when (event) {
                 BranchesEvent.Refresh -> scope.launch { repository.refresh() }
@@ -78,6 +102,18 @@ class BranchesPresenter(
                 is BranchesEvent.Install -> runner.install(event.build)
                 BranchesEvent.DismissMessage -> runner.dismiss()
                 is BranchesEvent.Search -> query = event.query
+                is BranchesEvent.ToggleBuild ->
+                    selection = if (event.id in selected) selected - event.id else selected + event.id
+                is BranchesEvent.ToggleBranch -> {
+                    val ids = shown?.branches?.firstOrNull { it.name == event.name }?.builds?.map { it.id }.orEmpty()
+                    selection = if (selected.containsAll(ids)) selected - ids.toSet() else selected + ids
+                }
+                BranchesEvent.ClearSelection -> selection = emptySet()
+                BranchesEvent.DeleteSelected -> {
+                    selection = emptySet()
+                    if (selected.isNotEmpty()) scope.launch { deleteMessage = repository.deleteReported(selected) }
+                }
+                BranchesEvent.DismissDeleteMessage -> deleteMessage = null
             }
         }
     }

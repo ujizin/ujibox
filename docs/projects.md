@@ -317,6 +317,8 @@ developer_dir = "/Applications/Xcode.app/Contents/Developer"
 android_sdk = "~/Library/Android/sdk"
 sync_package = "io.ujibox.app"     # Android package of the ujibox app
 sync_bundle_id = "io.ujibox.app"   # bundle id of the ujibox app on simulators
+auto_sync = true             # sync the ujibox app after each store change
+sync_days = 2                # sync only the builds of the last 2 days, and the pinned ones
 
 [aliases]
 fold = "Pixel_9_Pro_Fold"

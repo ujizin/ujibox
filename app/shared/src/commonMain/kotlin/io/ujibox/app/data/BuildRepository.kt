@@ -23,6 +23,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Reads index.json into the database. The screens observe the database, so a
@@ -109,6 +115,36 @@ class BuildRepository(
         }
     }
 
+    /** Deletes every build on this device, like [delete]. Returns how many it deleted. */
+    suspend fun deleteAll(): Int {
+        val ids = withContext(io) { db.buildQueries.ids().executeAsList().toSet() }
+        delete(ids)
+        return ids.size
+    }
+
+    /**
+     * Deletes builds from this device. The ids go into deleted.json first, so
+     * `uji sync` does not copy them again, then out of index.json, then the
+     * files go. It throws when deleted.json or index.json cannot be written.
+     */
+    suspend fun delete(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        lock.withLock {
+            withContext(io) {
+                val old = runCatching {
+                    folder.readText(DELETED_FILE)?.let { json.decodeFromString(DeletedFile.serializer(), it).builds }
+                }.getOrNull().orEmpty()
+                val deleted = DeletedFile((old + ids).distinct())
+                folder.writeText(DELETED_FILE, json.encodeToString(DeletedFile.serializer(), deleted))
+                folder.readIndex()?.let { folder.writeText(INDEX_FILE, withoutBuilds(it, ids)) }
+                // A failed file delete leaves only unused space.
+                ids.filter { it.isNotEmpty() && '/' !in it && it != ".." && it != "." }
+                    .forEach { runCatching { folder.delete("builds/$it") } }
+                _state.value = load()
+            }
+        }
+    }
+
     private fun load(): SyncState {
         // Take the time before the read: a write during the read then causes one more read.
         readStamp = runCatching { folder.indexModified() }.getOrNull()
@@ -188,6 +224,25 @@ class BuildRepository(
         install = install(install_kind, install_file, install_command),
         installed = id in installed,
     )
+}
+
+private const val INDEX_FILE = "index.json"
+private const val DELETED_FILE = "deleted.json"
+
+/** Removes builds from the text of index.json, and the branches and apps that become empty. Keeps unknown keys. */
+internal fun withoutBuilds(index: String, ids: Set<String>): String {
+    val root = Json.parseToJsonElement(index).jsonObject
+    val apps = root["apps"]?.jsonArray ?: return index
+    val kept = apps.mapNotNull { app ->
+        val branches = app.jsonObject["branches"]?.jsonArray ?: return@mapNotNull app
+        val keptBranches = branches.mapNotNull { branch ->
+            val builds = branch.jsonObject["builds"]?.jsonArray ?: return@mapNotNull branch
+            val keptBuilds = builds.filter { (it as? JsonObject)?.get("id")?.jsonPrimitive?.contentOrNull !in ids }
+            if (keptBuilds.isEmpty()) null else JsonObject(branch.jsonObject + ("builds" to JsonArray(keptBuilds)))
+        }
+        if (keptBranches.isEmpty()) null else JsonObject(app.jsonObject + ("branches" to JsonArray(keptBranches)))
+    }
+    return Json.encodeToString(JsonObject.serializer(), JsonObject(root + ("apps" to JsonArray(kept))))
 }
 
 internal fun install(kind: String, file: String?, command: String?): Install = when {

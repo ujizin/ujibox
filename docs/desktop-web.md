@@ -92,13 +92,23 @@ uji screenshot web ~/Desktop
 uji record desktop
 ```
 
-uji finds the window of the app that `uji launch` started, and captures only
-that window with `screencapture`. If you start the app in another way, uji
-does not find it. The file names follow the same rules as for devices: see
+uji captures only the app that `uji launch` started. If you start the app in
+another way, uji does not find it.
+
+- `uji screenshot web` asks Chrome for an image of the page, through the
+  Chrome DevTools protocol. It needs no permission, and the window can be
+  behind other windows. For this, `uji launch web` starts Chrome with a
+  DevTools port on `127.0.0.1`. Other programs on this Mac can use that port
+  while the window is open. The Chrome profile is the uji profile, not your
+  own.
+- `uji screenshot desktop`, `uji record desktop` and `uji record web` capture
+  the window with `screencapture`.
+
+The file names follow the same rules as for devices: see
 [`uji record`](commands.md#uji-record-path).
 
 !!! note
-    The terminal needs the Screen Recording permission:
+    `screencapture` needs the Screen Recording permission of the terminal:
 
     1. Open System Settings > Privacy & Security > Screen & System Audio
        Recording.
@@ -107,5 +117,5 @@ does not find it. The file names follow the same rules as for devices: see
 
     `uji doctor` shows if the terminal has the permission.
 
-A screenshot or a recording needs the window on the screen. If the window is
+A capture with `screencapture` needs the window on the screen. If the window is
 minimized or on another desktop, uji stops with an error.

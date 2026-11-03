@@ -11,6 +11,7 @@ import io.ujibox.app.di.AppGraph
 import io.ujibox.app.install.InstallResult
 import io.ujibox.app.install.Installer
 import io.ujibox.app.ui.App
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSDate
 import platform.Foundation.NSDocumentDirectory
@@ -22,6 +23,7 @@ import platform.Foundation.NSURL
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.NSUserDomainMask
 import platform.Foundation.stringWithContentsOfFile
+import platform.Foundation.writeToFile
 import platform.UIKit.UIPasteboard
 import platform.UIKit.UIViewController
 
@@ -46,12 +48,30 @@ private class IosSyncFolder : SyncFolder {
         (documents?.path ?: NSHomeDirectoryPath()) + "/ujibox"
     }
 
+    override fun readIndex(): String? = readText("index.json")
+
     @OptIn(ExperimentalForeignApi::class)
-    override fun readIndex(): String? {
-        val file = "$path/index.json"
+    override fun readText(name: String): String? {
+        val file = "$path/$name"
         if (!NSFileManager.defaultManager.fileExistsAtPath(file)) return null
         return NSString.stringWithContentsOfFile(file, NSUTF8StringEncoding, null)
             ?: throw IllegalStateException("cannot read $file")
+    }
+
+    @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
+    override fun writeText(name: String, text: String) {
+        NSFileManager.defaultManager.createDirectoryAtPath(path, withIntermediateDirectories = true, attributes = null, error = null)
+        val file = "$path/$name"
+        @Suppress("CAST_NEVER_SUCCEEDS")
+        val ok = (text as NSString).writeToFile(file, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+        if (!ok) throw IllegalStateException("cannot write $file")
+    }
+
+    @OptIn(ExperimentalForeignApi::class)
+    override fun delete(relative: String) {
+        val file = "$path/$relative"
+        if (!NSFileManager.defaultManager.fileExistsAtPath(file)) return
+        if (!NSFileManager.defaultManager.removeItemAtPath(file, null)) throw IllegalStateException("cannot delete $file")
     }
 
     @OptIn(ExperimentalForeignApi::class)

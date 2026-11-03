@@ -34,4 +34,24 @@ internal class AndroidSyncFolder(context: Context) : io.ujibox.app.data.SyncFold
         val file = File(dir, "index.json")
         return if (file.isFile) file.lastModified() else null
     }
+
+    override fun readText(name: String): String? {
+        val file = File(dir, name)
+        return if (file.isFile) file.readText() else null
+    }
+
+    override fun writeText(name: String, text: String) {
+        dir.mkdirs()
+        val tmp = File(dir, "$name.tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(File(dir, name))) {
+            tmp.delete()
+            throw IllegalStateException("cannot write ${File(dir, name)}")
+        }
+    }
+
+    override fun delete(relative: String) {
+        val file = File(dir, relative)
+        if (file.exists() && !file.deleteRecursively()) throw IllegalStateException("cannot delete $file")
+    }
 }

@@ -167,7 +167,7 @@ func (a *app) serveWeb(p *config.Project, ap *config.App, m *store.Manifest) err
 			ui.Warn(os.Stderr, "start Chrome: %v; open %s in a browser", err, url)
 		} else {
 			l := device.Launched{Platform: config.Web, PID: cmd.Process.Pid, Command: chrome, App: ap.Name(), AppID: p.StoreID(ap),
-				Build: m.ShortID(), URL: url, StartedAt: time.Now()}
+				Build: m.ShortID(), URL: url, Profile: profile, StartedAt: time.Now()}
 			if err := device.SaveLaunched(l); err != nil {
 				ui.Warn(os.Stderr, "uji cannot record the launch, so screenshot and record will not find the window: %v", err)
 			}

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -35,6 +36,9 @@ type Global struct {
 	// AutoSync syncs the ujibox app on running devices after each change to
 	// the store. Nil means on.
 	AutoSync *bool `toml:"auto_sync"`
+	// SyncDays limits `uji sync` and auto-sync to the builds of the last N
+	// days. Pinned builds always go. 0 means every build.
+	SyncDays int `toml:"sync_days"`
 }
 
 // AutoSyncOn reports if uji syncs the ujibox app after a store change.
@@ -65,6 +69,9 @@ func LoadGlobal() (Global, error) {
 	}
 	if g.RetentionDays <= 0 {
 		g.RetentionDays = defaultRetentionDays
+	}
+	if g.SyncDays < 0 {
+		g.SyncDays = 0
 	}
 	if g.KeepLast <= 0 {
 		g.KeepLast = defaultKeepLast
@@ -123,7 +130,14 @@ func SetAlias(name, target string) error {
 
 // SetAutoSync writes auto_sync into the global config and keeps the rest of
 // the file as text.
-func SetAutoSync(on bool) error {
+func SetAutoSync(on bool) error { return setTopLevel("auto_sync", strconv.FormatBool(on)) }
+
+// SetSyncDays writes sync_days into the global config. 0 means every build.
+func SetSyncDays(days int) error { return setTopLevel("sync_days", strconv.Itoa(days)) }
+
+// setTopLevel writes key = value before the first table of the global config,
+// and keeps the rest of the file as text.
+func setTopLevel(key, value string) error {
 	path := GlobalPath()
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -134,7 +148,8 @@ func SetAutoSync(on bool) error {
 			return fmt.Errorf("%s: %w", paths.Pretty(path), err)
 		}
 	}
-	line := fmt.Sprintf("auto_sync = %t", on)
+	line := key + " = " + value
+	keyRe := regexp.MustCompile(`^\s*` + regexp.QuoteMeta(key) + `\s*=`)
 	lines := strings.Split(string(data), "\n")
 	// A top-level key must come before the first table.
 	end := len(lines)
@@ -146,7 +161,7 @@ func SetAutoSync(on bool) error {
 	}
 	done := false
 	for i := 0; i < end; i++ {
-		if autoSyncRe.MatchString(lines[i]) {
+		if keyRe.MatchString(lines[i]) {
 			lines[i] = line
 			done = true
 		}
@@ -168,8 +183,6 @@ func SetAutoSync(on bool) error {
 	}
 	return writeAtomic(path, []byte(text))
 }
-
-var autoSyncRe = regexp.MustCompile(`^\s*auto_sync\s*=`)
 
 // removeTable drops a [name] table and its keys from TOML text.
 func removeTable(text, name string) string {

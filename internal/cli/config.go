@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -263,41 +265,60 @@ machine, or ` + config.RepoFileName + ` when there is no file on this machine.`,
 	}
 
 	autoSync := &cobra.Command{
-		Use:   "auto-sync [on|off]",
-		Short: "Show, or turn on or off, the sync of the ujibox app after each store change",
+		Use:   "auto-sync [on|off|<days>d|all]",
+		Short: "Show or set the sync of the ujibox app after each store change",
 		Long: `After a command adds or removes a stored build, uji syncs the ujibox app on
 each running device that has it installed. Auto-sync is on by default.
 
+"2d" turns auto-sync on and sends only the builds of the last 2 days, and the
+pinned builds. Older builds leave the device at the next sync; the store keeps
+them. "all" sends every build again. The limit also applies to ` + "`uji sync`" + `.
+
 With no argument, uji prints the current state. --no-sync turns it off for
 one command.`,
+		Example: `  uji config auto-sync
+  uji config auto-sync 2d
+  uji config auto-sync all
+  uji config auto-sync off`,
 		Args:      cobra.MaximumNArgs(1),
-		ValidArgs: []string{"on", "off"},
+		ValidArgs: []string{"on", "off", "all", "1d", "2d", "7d"},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a := get()
 			if len(args) == 0 {
-				state := "off"
-				if a.global.AutoSyncOn() {
-					state = "on"
-				}
-				fmt.Println(state)
+				fmt.Println(autoSyncState(a.global.AutoSyncOn(), a.global.SyncDays))
 				return nil
 			}
-			var on bool
-			switch strings.ToLower(args[0]) {
+			on, days := a.global.AutoSyncOn(), a.global.SyncDays
+			arg := strings.ToLower(strings.TrimSpace(args[0]))
+			switch arg {
 			case "on", "true", "yes":
 				on = true
 			case "off", "false", "no":
+				on = false
+			case "all":
+				on, days = true, 0
 			default:
-				return fmt.Errorf("%q is not on or off", args[0])
+				m := syncDaysRe.FindStringSubmatch(arg)
+				if m == nil {
+					return fmt.Errorf("%q is not on, off, all or a number of days like 2d", args[0])
+				}
+				n, err := strconv.Atoi(m[1])
+				if err != nil || n <= 0 {
+					return fmt.Errorf("%q: give at least 1 day", args[0])
+				}
+				on, days = true, n
 			}
-			if err := config.SetAutoSync(on); err != nil {
-				return err
+			if on != a.global.AutoSyncOn() {
+				if err := config.SetAutoSync(on); err != nil {
+					return err
+				}
 			}
-			state := "off"
-			if on {
-				state = "on"
+			if days != a.global.SyncDays {
+				if err := config.SetSyncDays(days); err != nil {
+					return err
+				}
 			}
-			ui.OK(os.Stdout, "auto-sync %s", state)
+			ui.OK(os.Stdout, "auto-sync %s", autoSyncState(on, days))
 			return nil
 		},
 	}
@@ -365,7 +386,25 @@ const globalTemplate = `# ujibox global config. Every key is optional.
 # sync_package = "io.ujibox.app"     # Android package of the ujibox app
 # sync_bundle_id = "io.ujibox.app"   # bundle id of the ujibox app on simulators
 # auto_sync = true        # sync the ujibox app on running devices after each store change
+# sync_days = 2           # sync only the builds of the last 2 days, and the pinned ones
 
 # [aliases]
 # fold = "Pixel_9_Pro_Fold"
 `
+
+var syncDaysRe = regexp.MustCompile(`^(\d+)\s*(d|day|days)?$`)
+
+// autoSyncState is "on", "off" or "on, builds of the last 2 days".
+func autoSyncState(on bool, days int) string {
+	state := "off"
+	if on {
+		state = "on"
+	}
+	switch {
+	case days == 1:
+		state += ", builds of the last day"
+	case days > 1:
+		state += fmt.Sprintf(", builds of the last %d days", days)
+	}
+	return state
+}

@@ -136,6 +136,11 @@ of the full log. The logs are in `~/Library/Caches/ujibox/logs`.
     Settings > Privacy & Security > Screen & System Audio Recording, then
     quit and open the terminal again.
 
+**"the Chrome window has no DevTools port"**
+:   The Chrome window comes from an older uji, or Chrome did not start its
+    DevTools server. Stop `uji launch web` with ++ctrl+c++, then run it
+    again.
+
 **"the app has no window on screen"**
 :   The window is minimized, hidden, or on another desktop. Show the window
     and run the command again.

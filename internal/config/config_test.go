@@ -137,6 +137,17 @@ func TestSetAutoSync(t *testing.T) {
 	if g, _ := LoadGlobal(); !g.AutoSyncOn() {
 		t.Fatal("auto-sync must be on again")
 	}
+	if err := SetSyncDays(2); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = os.ReadFile(GlobalPath())
+	want = "# my config\nkeep_last = 5\nauto_sync = true\nsync_days = 2\n\n[aliases]\nfold = \"Pixel\"\n"
+	if string(data) != want {
+		t.Fatalf("file:\n%s\nwant:\n%s", data, want)
+	}
+	if g, _ := LoadGlobal(); g.SyncDays != 2 {
+		t.Fatalf("sync_days = %d", g.SyncDays)
+	}
 }
 
 func TestDeviceBuild(t *testing.T) {

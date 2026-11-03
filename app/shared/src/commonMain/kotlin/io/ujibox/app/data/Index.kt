@@ -56,3 +56,9 @@ data class IndexInstall(
     val file: String? = null,
     val command: String? = null,
 )
+
+/** ujibox/deleted.json: the builds that the user deleted. `uji sync` does not copy them again. */
+@Serializable
+data class DeletedFile(
+    val builds: List<String> = emptyList(),
+)

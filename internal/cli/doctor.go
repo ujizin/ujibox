@@ -53,7 +53,7 @@ func cmdDoctor(get func() *app) *cobra.Command {
 			optional(chrome != "", "Chrome", paths.Pretty(chrome), "not found: `uji launch web` serves the app, but screenshot and record need its Chrome window")
 			if ok, known := device.ScreenCaptureAllowed(); known {
 				optional(ok, "screen record", "the terminal has the Screen Recording permission",
-					"the terminal has no Screen Recording permission, so uji cannot capture desktop and web windows. "+
+					"the terminal has no Screen Recording permission, so uji cannot capture desktop windows or record web apps. "+
 						"Turn it on for your terminal app in System Settings > Privacy & Security > Screen & System Audio Recording, then restart the terminal")
 			}
 			if sel, err := exec.Command("xcode-select", "-p").Output(); err == nil && t.DeveloperDir != "" {

@@ -3,6 +3,7 @@
 // The layout on the device, under the app's own storage, is:
 //
 //	ujibox/index.json                 written last; the app reads only this
+//	ujibox/deleted.json               builds that the user deleted in the app
 //	ujibox/builds/<id>/manifest.json
 //	ujibox/builds/<id>/<artifact>     .apk on Android, .app on a simulator
 //
@@ -85,6 +86,12 @@ type Install struct {
 	Command string `json:"command,omitempty"`
 }
 
+// DeletedFile is ujibox/deleted.json on the device. The ujibox app writes it
+// when the user deletes builds, and uji does not copy those builds again.
+type DeletedFile struct {
+	Builds []string `json:"builds"`
+}
+
 // ErrNoApp means the ujibox app is not installed on the device.
 var ErrNoApp = errors.New("the ujibox app is not installed")
 
@@ -93,11 +100,13 @@ type Result struct {
 	Pushed  int
 	Removed int
 	Kept    int
+	Skipped int // deleted in the app
 }
 
 // Target is where the files go: adb on Android, the file system on a simulator.
 type target interface {
 	readIndex(ctx context.Context) (*Index, error)
+	readDeleted(ctx context.Context) ([]byte, error)
 	push(ctx context.Context, m *store.Manifest) error
 	remove(ctx context.Context, id string) error
 	writeIndex(ctx context.Context, data []byte) error
@@ -135,6 +144,8 @@ func Sync(ctx context.Context, mgr *device.Manager, g config.Global, d device.De
 		return Result{}, fmt.Errorf("unknown platform %q", d.Platform)
 	}
 
+	deleted, _ := t.readDeleted(ctx)
+	builds, skipped := skipDeleted(builds, deleted)
 	old, _ := t.readIndex(ctx)
 	have := map[string]bool{}
 	if old != nil {
@@ -147,7 +158,7 @@ func Sync(ctx context.Context, mgr *device.Manager, g config.Global, d device.De
 		}
 	}
 	want := map[string]bool{}
-	res := Result{}
+	res := Result{Skipped: skipped}
 	for _, m := range builds {
 		want[m.ID] = true
 		if have[m.ID] {
@@ -178,6 +189,26 @@ func Sync(ctx context.Context, mgr *device.Manager, g config.Global, d device.De
 		}
 	}
 	return res, nil
+}
+
+// skipDeleted drops the builds that deleted.json lists. A file that does not
+// parse lists no build.
+func skipDeleted(builds []*store.Manifest, data []byte) ([]*store.Manifest, int) {
+	var f DeletedFile
+	if len(data) == 0 || json.Unmarshal(data, &f) != nil || len(f.Builds) == 0 {
+		return builds, 0
+	}
+	deleted := map[string]bool{}
+	for _, id := range f.Builds {
+		deleted[id] = true
+	}
+	var out []*store.Manifest
+	for _, m := range builds {
+		if !deleted[m.ID] {
+			out = append(out, m)
+		}
+	}
+	return out, len(builds) - len(out)
 }
 
 // BuildIndex groups builds into apps and branches, newest first.
@@ -226,6 +257,11 @@ func (t *androidTarget) readIndex(ctx context.Context) (*Index, error) {
 		return nil, err
 	}
 	return idx, nil
+}
+
+func (t *androidTarget) readDeleted(ctx context.Context) ([]byte, error) {
+	out, err := t.mgr.Shell(ctx, t.dev, "cat "+proc.ShellQuote(t.root+"/deleted.json")+" 2>/dev/null")
+	return []byte(out), err
 }
 
 func (t *androidTarget) push(ctx context.Context, m *store.Manifest) error {
@@ -281,6 +317,10 @@ func (t *simTarget) readIndex(ctx context.Context) (*Index, error) {
 	return idx, nil
 }
 
+func (t *simTarget) readDeleted(ctx context.Context) ([]byte, error) {
+	return os.ReadFile(filepath.Join(t.root, "deleted.json"))
+}
+
 func (t *simTarget) push(ctx context.Context, m *store.Manifest) error {
 	dir := filepath.Join(t.root, "builds", m.ID)
 	tmp := dir + ".tmp"
@@ -331,17 +371,25 @@ type phoneTarget struct {
 
 const phoneRoot = "Documents/ujibox"
 
-func (t *phoneTarget) readIndex(ctx context.Context) (*Index, error) {
-	dir, err := os.MkdirTemp("", "uji-index-*")
+func (t *phoneTarget) read(ctx context.Context, name string) ([]byte, error) {
+	dir, err := os.MkdirTemp("", "uji-read-*")
 	if err != nil {
 		return nil, err
 	}
 	defer os.RemoveAll(dir)
-	local := filepath.Join(dir, "index.json")
-	if err := t.mgr.CopyFromApp(ctx, t.dev, t.bundle, phoneRoot+"/index.json", local); err != nil {
+	local := filepath.Join(dir, name)
+	if err := t.mgr.CopyFromApp(ctx, t.dev, t.bundle, phoneRoot+"/"+name, local); err != nil {
 		return nil, err
 	}
-	data, err := os.ReadFile(local)
+	return os.ReadFile(local)
+}
+
+func (t *phoneTarget) readDeleted(ctx context.Context) ([]byte, error) {
+	return t.read(ctx, "deleted.json")
+}
+
+func (t *phoneTarget) readIndex(ctx context.Context) (*Index, error) {
+	data, err := t.read(ctx, "index.json")
 	if err != nil {
 		return nil, err
 	}

@@ -31,6 +31,7 @@ type Launched struct {
 	AppID     string    `json:"app_id"`  // store id
 	Build     string    `json:"build"`   // short build id
 	URL       string    `json:"url,omitempty"`
+	Profile   string    `json:"profile,omitempty"` // the Chrome profile of a web app
 	StartedAt time.Time `json:"started_at"`
 }
 
@@ -206,10 +207,14 @@ func ChromePath() string {
 
 // ChromeCmd returns the command that opens url in a Chrome app window with
 // its own profile in profileDir. A profile of its own makes a separate
-// Chrome process, so uji knows the pid of the window.
+// Chrome process, so uji knows the pid of the window. Chrome picks a free
+// DevTools port on localhost and writes it into the profile; screenshot uses
+// it.
 func ChromeCmd(chrome, url, profileDir string) *exec.Cmd {
+	// A port from an older run must not point uji at a closed Chrome.
+	os.Remove(filepath.Join(profileDir, "DevToolsActivePort"))
 	cmd := exec.Command(chrome, "--app="+url, "--user-data-dir="+profileDir,
-		"--no-first-run", "--no-default-browser-check")
+		"--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return cmd
 }
@@ -282,7 +287,24 @@ func checkScreenCapture() error {
 	return nil
 }
 
+// launchedFor returns the record of the launched app behind a capture target.
+func launchedFor(d Device) (Launched, error) {
+	for _, l := range ListLaunched([]string{d.Platform}) {
+		if strconv.Itoa(l.PID) == d.ID {
+			return l, nil
+		}
+	}
+	return Launched{}, fmt.Errorf("%s is not running anymore", d.Name)
+}
+
 func screenshotWindow(ctx context.Context, d Device, file string) error {
+	if d.Platform == config.Web {
+		l, err := launchedFor(d)
+		if err != nil {
+			return err
+		}
+		return screenshotWeb(ctx, l, file)
+	}
 	if err := checkScreenCapture(); err != nil {
 		return err
 	}

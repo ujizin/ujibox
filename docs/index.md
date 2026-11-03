@@ -39,7 +39,7 @@ $ uji install
 | iOS simulator | yes | yes | yes | yes | yes (simctl) |
 | iOS device | yes¹ | yes | yes | yes² | yes² (devicectl) |
 | Desktop (this Mac) | yes | launch³ | no | yes⁴ | yes⁴ (screencapture) |
-| Web (Chrome) | yes | launch³ | no | yes⁴ | yes⁴ (screencapture) |
+| Web (Chrome) | yes | launch³ | no | yes | yes⁴ (screencapture) |
 
 ¹ A build for a physical iPhone needs code signing.
 
@@ -48,7 +48,8 @@ $ uji install
 ³ uji does not install desktop and web apps. `uji launch` starts the stored
 build.
 
-⁴ The terminal needs the Screen Recording permission.
+⁴ The terminal needs the Screen Recording permission. A web screenshot
+comes from Chrome and does not need it.
 
 ## Requirements
 
