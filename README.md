@@ -10,7 +10,7 @@ emulators, simulators, devices or your Mac in one step.
 uji install            # build, store and install on every running device
 uji install -L         # install the last build of this branch again
 uji deeplink "shop://cart"
-uji record ~/Movies    # Ctrl-C stops; the file goes in ~/Movies/<branch>/
+uji record ~/Movies    # Ctrl-C stops; the file is ~/Movies/<device>_<time>.mp4
 uji                    # the interactive screen
 ```
 
@@ -84,6 +84,7 @@ comes from Chrome and does not need it.
 - Android needs the Android SDK.
 - iOS needs Xcode.
 - Android screen recording needs [scrcpy](https://github.com/Genymobile/scrcpy).
+- A recording with `--width` or `--height` needs [ffmpeg](https://ffmpeg.org).
 - Web apps open in Google Chrome.
 
 ## Documentation

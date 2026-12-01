@@ -47,6 +47,7 @@ func cmdDoctor(get func() *app) *cobra.Command {
 			optional(t.Emulator != "", "emulator", paths.Pretty(t.Emulator), "not found: uji cannot boot AVDs")
 			optional(t.AAPT2 != "", "aapt2", paths.Pretty(t.AAPT2), "not found: builds will not record the APK version")
 			optional(t.Scrcpy != "", "scrcpy", paths.Pretty(t.Scrcpy), "not found: `brew install scrcpy` to record Android")
+			optional(t.FFmpeg != "", "ffmpeg", paths.Pretty(t.FFmpeg), "not found: `brew install ffmpeg` to record with --width or --height")
 			check(t.HasSimctl(), "Xcode", t.DeveloperDir, "simctl not found: install Xcode or set developer_dir")
 			optional(t.HasDevicectl(), "devicectl", "physical iOS devices", "not found: physical iOS devices need Xcode 15 or later")
 			chrome := device.ChromePath()

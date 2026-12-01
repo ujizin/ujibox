@@ -126,21 +126,23 @@ The file name follows the path:
 | Path | File |
 |---|---|
 | none | `./<branch>/<device>-<time>.mp4` |
-| a directory, or a path that ends in `/` | `<dir>/<branch>/<device>-<time>.mp4` |
+| a directory, or a path that ends in `/` | `<dir>/<device>_<time>.mp4` |
 | `demo.mp4` | `demo.mp4` |
 | `demo` | `demo.mp4` |
 
-uji creates the branch folder if it does not exist. A `/` in the branch name
+Only the default path has a branch folder. uji creates it if it does not
+exist. A `/` in the branch name
 becomes `-`, so `feature/login` gives the folder `feature-login`.
 
 If you record more than one device, each file name starts with the device
 name. If the working directory is not a git checkout, there is no branch
-folder, and the file is `<dir>/<device>-<time>.mp4`.
+folder, and the file is `./<device>-<time>.mp4`.
 
 | Flag | Meaning |
 |---|---|
 | `-d, --device <name>` | A device to record. Repeat it for more devices |
 | `-f, --force` | Overwrite an existing file |
+| `--width <px>`, `--height <px>` | Scale the video. See [Output size](#output-size) |
 | `--no-window` | Android: record without the scrcpy window |
 
 Android recording uses scrcpy. iOS recording uses `simctl io recordVideo`.
@@ -155,6 +157,28 @@ Saves a PNG of each device screen. The path rules are the same as for
 `uji record`, with `.png`. `uji screenshot desktop` and `uji screenshot web`
 capture the app that `uji launch` started. A web screenshot comes from Chrome
 and needs no Screen Recording permission.
+
+`uji screenshot` takes `-d`, `-f`, `--width` and `--height`, as `uji record`
+does.
+
+#### Output size
+
+`--width` and `--height` scale the screenshot or the video. The image keeps
+the ratio of the screen:
+
+- With `--width` only, the height follows the ratio.
+- With `--height` only, the width follows the ratio.
+- With both, the image fits in the box.
+
+```sh
+uji screenshot --width 400 ~/Desktop
+uji record --height 1280
+```
+
+uji resizes a screenshot with `sips`. uji resizes a video with
+[ffmpeg](https://ffmpeg.org) after the recording stops. Install it with
+`brew install ffmpeg`. H.264 needs even dimensions, so a video side can be
+1 pixel smaller than the value.
 
 ### `uji launch [selector...]` and `uji uninstall [selector...]`
 

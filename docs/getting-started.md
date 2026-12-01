@@ -10,6 +10,8 @@
   or later, and Xcode 27 or later for screenshots and recording.
 - For Android recording: [scrcpy](https://github.com/Genymobile/scrcpy).
   Install it with `brew install scrcpy`.
+- To record with `--width` or `--height`: [ffmpeg](https://ffmpeg.org).
+  Install it with `brew install ffmpeg`.
 
 ## Install
 

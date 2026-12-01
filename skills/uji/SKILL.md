@@ -43,6 +43,10 @@ uji install "Pixel_9"   # one device, by name
 
 2. Read the PNG file that uji prints, and compare it with what you expect.
 
+Add `--width <px>` or `--height <px>` to get a smaller image. The image keeps
+the ratio of the screen. `uji record` takes the same flags and needs ffmpeg for
+them.
+
 To show a flow, record the screen. `uji record` runs until it gets Ctrl-C,
 so run it in the background and stop it with SIGINT. Do not send SIGKILL,
 or the mp4 file does not play.

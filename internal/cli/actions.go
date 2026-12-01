@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -106,18 +107,24 @@ func (a *app) projectBundleID() string {
 type mediaFlags struct {
 	devices []string
 	force   bool
+	size    device.Size
 	platformFlags
 }
 
 func (m *mediaFlags) add(c *cobra.Command) {
 	c.Flags().StringArrayVarP(&m.devices, "device", "d", nil, "device to use (repeatable); default: every running device")
 	c.Flags().BoolVarP(&m.force, "force", "f", false, "overwrite an existing file")
+	c.Flags().IntVar(&m.size.Width, "width", 0, "scale the output to this width in pixels; keeps the ratio")
+	c.Flags().IntVar(&m.size.Height, "height", 0, "scale the output to this height in pixels; keeps the ratio")
 	m.platformFlags.add(c)
 }
 
 // mediaTargets returns the devices to capture. The words desktop and web
 // select the window of the desktop or web app that uji launched.
 func (a *app) mediaTargets(mf mediaFlags, words []string) ([]device.Device, error) {
+	if mf.size.Width < 0 || mf.size.Height < 0 {
+		return nil, errors.New("--width and --height must be positive")
+	}
 	sel := device.ParseSelectors(append(append([]string{}, words...), mf.devices...), mf.android, mf.ios)
 	devSel, host := sel.Split()
 	var out []device.Device
@@ -162,9 +169,9 @@ func mediaArgs(args []string) (words []string, path string, err error) {
 var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._@-]+`)
 
 // outputPaths decides the file of each device.
-//   - no path, an existing directory, or a path that ends in /: a directory;
-//     uji writes <dir>/<branch>/<timestamp><ext>, or <dir>/<device>-<timestamp><ext>
-//     outside a git checkout or when label is true
+//   - no path: uji writes ./<branch>/<timestamp><ext>, or ./<device>-<timestamp><ext>
+//     outside a git checkout; label puts the device in the name
+//   - an existing directory, or a path that ends in /: <dir>/<device>_<timestamp><ext>
 //   - a path that ends in ext: that file
 //   - any other path: that file plus ext
 //
@@ -180,14 +187,17 @@ func (a *app) outputPaths(arg, ext string, devs []device.Device, label, force bo
 	clean := func(s string) string { return strings.Trim(unsafeName.ReplaceAllString(s, "-"), "-") }
 
 	arg = paths.Expand(arg)
-	isDir := arg == "" || strings.HasSuffix(arg, "/")
+	isDir := strings.HasSuffix(arg, "/")
 	if st, err := os.Stat(arg); err == nil && st.IsDir() {
 		isDir = true
 	}
 	out := make([]string, len(devs))
 	for i, d := range devs {
 		var p string
-		if isDir {
+		switch {
+		case isDir:
+			p = filepath.Join(arg, clean(d.Label())+"_"+stamp+ext)
+		case arg == "":
 			dir := arg
 			if branch != "" {
 				dir = filepath.Join(arg, clean(branch))
@@ -198,7 +208,7 @@ func (a *app) outputPaths(arg, ext string, devs []device.Device, label, force bo
 			}
 			parts = append(parts, stamp)
 			p = filepath.Join(dir, strings.Join(parts, "-")+ext)
-		} else {
+		default:
 			p = strings.TrimSuffix(arg, ext)
 			if len(devs) > 1 {
 				p += "-" + clean(d.Label())
@@ -226,8 +236,9 @@ func cmdScreenshot(get func() *app) *cobra.Command {
 		Use:   "screenshot [android|ios|desktop|web] [path]",
 		Short: "Save a PNG of each device screen, or of the desktop or web app window",
 		Long: `Save a PNG of the screen of every running device, or of the devices given
-with --device. With a directory path (or no path), uji writes the file into a
-folder named after the branch: <dir>/<branch>/<timestamp>.png.
+with --device. With no path, uji writes the file into a folder named after the
+branch: ./<branch>/<timestamp>.png. With a directory path, uji writes
+<dir>/<device>_<timestamp>.png.
 
 "desktop" and "web" capture the app that ` + "`uji launch`" + ` started on this Mac.
 "desktop" captures the window, and the terminal needs the Screen Recording
@@ -259,7 +270,10 @@ page, so it needs no permission, and the window can be behind other windows.`,
 			}
 			return forEach(devs, func(d device.Device) (string, error) {
 				f := files[idx[d.Platform+d.ID]]
-				return paths.Pretty(f), a.mgr.Screenshot(a.ctx, d, f)
+				if err := a.mgr.Screenshot(a.ctx, d, f); err != nil {
+					return paths.Pretty(f), err
+				}
+				return paths.Pretty(f), device.ResizeImage(a.ctx, f, mf.size)
 			})
 		},
 	}
@@ -277,8 +291,9 @@ func cmdRecord(get func() *app) *cobra.Command {
 --device, until you press Ctrl-C. uji then waits for each recorder to finish
 its file.
 
-With a directory path (or no path), uji writes the file into a folder named
-after the branch: <dir>/<branch>/<device>-<timestamp>.mp4.
+With no path, uji writes the file into a folder named after the branch:
+./<branch>/<device>-<timestamp>.mp4. With a directory path, uji writes
+<dir>/<device>_<timestamp>.mp4.
 Android uses scrcpy; iOS uses simctl recordVideo.
 
 "desktop" and "web" record the window of the app that ` + "`uji launch`" + ` started on
@@ -300,11 +315,14 @@ permission (` + "`uji doctor`" + ` checks it).`,
 			if err != nil {
 				return err
 			}
+			if !mf.size.IsZero() && a.mgr.Tools.FFmpeg == "" {
+				return errors.New("ffmpeg not found: `brew install ffmpeg` to record with --width or --height")
+			}
 			files, err := a.outputPaths(path, ".mp4", devs, true, mf.force)
 			if err != nil {
 				return err
 			}
-			return a.record(devs, files, noWindow)
+			return a.record(devs, files, noWindow, mf.size)
 		},
 	}
 	mf.add(c)
@@ -312,7 +330,7 @@ permission (` + "`uji doctor`" + ` checks it).`,
 	return c
 }
 
-func (a *app) record(devs []device.Device, files []string, noWindow bool) error {
+func (a *app) record(devs []device.Device, files []string, noWindow bool, size device.Size) error {
 	// Take Ctrl-C here, so uji lives to wait for the recorders. Each recorder
 	// runs in its own process group and gets exactly one SIGINT from uji: a
 	// second SIGINT makes scrcpy quit before it writes the mp4 index.
@@ -403,6 +421,31 @@ loop:
 		default:
 			results[i].note = fmt.Sprintf("%s (%s)", paths.Pretty(r.file), ui.Size(st.Size()))
 		}
+	}
+	resize := 0
+	for _, r := range results {
+		if r.err == nil && !size.IsZero() {
+			resize++
+		}
+	}
+	if resize > 0 {
+		ui.Info(os.Stderr, "resizing the videos…")
+		var wg sync.WaitGroup
+		for i, r := range recs {
+			if results[i].err != nil {
+				continue
+			}
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				if err := device.ResizeVideo(context.Background(), a.mgr.Tools.FFmpeg, r.file, size); err != nil {
+					results[i].err = err
+				} else if st, err := os.Stat(r.file); err == nil {
+					results[i].note = fmt.Sprintf("%s (%s)", paths.Pretty(r.file), ui.Size(st.Size()))
+				}
+			}()
+		}
+		wg.Wait()
 	}
 	return printResults(results)
 }

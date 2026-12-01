@@ -20,6 +20,7 @@ type Tools struct {
 	Emulator     string
 	AAPT2        string
 	Scrcpy       string
+	FFmpeg       string
 	DeveloperDir string
 	AndroidSDK   string
 }
@@ -46,6 +47,7 @@ func resolve(g config.Global) Tools {
 	}
 	t.AAPT2 = lookPath("aapt2", latestBuildTool(t.AndroidSDK, "aapt2"))
 	t.Scrcpy = lookPath("scrcpy")
+	t.FFmpeg = lookPath("ffmpeg")
 	t.DeveloperDir = developerDir(g.DeveloperDir)
 	return t
 }
